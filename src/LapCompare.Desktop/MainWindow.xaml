@@ -1,0 +1,82 @@
+<Window x:Class="LapCompare.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:plots="clr-namespace:LapCompare.Desktop"
+        Title="Lap Compare" Width="1000" Height="760" MinWidth="660" MinHeight="650"
+        WindowStartupLocation="CenterScreen" Background="#F4F7FA" Foreground="#16243B"
+        UseLayoutRounding="True">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="14,8" />
+            <Setter Property="MinHeight" Value="36" />
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Background" Value="White" />
+            <Setter Property="BorderBrush" Value="#D9E1E9" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16,12" />
+        </Style>
+    </Window.Resources>
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Lap Compare" FontSize="26" FontWeight="SemiBold" />
+            <TextBlock Margin="0,3,0,14" Text="Compare two F1 25 telemetry exports on the same distance axis."
+                       Foreground="#46576D" TextWrapping="Wrap" />
+        </StackPanel>
+        <Border Grid.Row="1" Style="{StaticResource Card}">
+            <Grid x:Name="InputPanel">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,12,0">
+                    <Button Content="Choose baseline CSV" HorizontalAlignment="Left" Click="ChooseBaseline" />
+                    <TextBlock x:Name="BaselineName" Text="No file selected" Margin="0,5,0,0"
+                               TextTrimming="CharacterEllipsis" Foreground="#46576D" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                    <Button Content="Choose comparison CSV" HorizontalAlignment="Left" Click="ChooseComparison" />
+                    <TextBlock x:Name="ComparisonName" Text="No file selected" Margin="0,5,0,0"
+                               TextTrimming="CharacterEllipsis" Foreground="#46576D" />
+                </StackPanel>
+                <Button x:Name="CompareButton" Grid.Column="2" Content="Compare laps" IsEnabled="False"
+                        IsDefault="True" VerticalAlignment="Top" Click="CompareLaps" />
+            </Grid>
+        </Border>
+        <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,9,0,0" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite" Foreground="#46576D"
+                   Text="Choose one baseline and one comparison CSV." />
+        <Border Grid.Row="3" Margin="0,12,0,0" Style="{StaticResource Card}">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top">
+                    <TextBlock Text="Speed (km/h)" FontWeight="SemiBold" />
+                    <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
+                        <TextBlock Text="━ Baseline" Foreground="#1756A9" Margin="0,0,16,0" />
+                        <TextBlock Text="┄ Comparison" Foreground="#994000" />
+                    </StackPanel>
+                </Grid>
+                <plots:DistancePlot x:Name="SpeedPlot" AutomationProperties.Name="Baseline and comparison speed by distance" />
+            </DockPanel>
+        </Border>
+        <Border Grid.Row="4" Margin="0,12,0,0" Style="{StaticResource Card}">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top">
+                    <TextBlock Text="Time delta (ms)" FontWeight="SemiBold" />
+                    <TextBlock Text="Comparison − baseline. Negative is faster." Foreground="#46576D"
+                               HorizontalAlignment="Right" />
+                </Grid>
+                <plots:DistancePlot x:Name="DeltaPlot" IsDelta="True"
+                                    AutomationProperties.Name="Comparison time minus baseline time by distance" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

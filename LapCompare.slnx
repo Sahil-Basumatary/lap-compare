@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/LapCompare.Core/LapCompare.Core.csproj" />
+  <Project Path="src/LapCompare.Desktop/LapCompare.Desktop.csproj" />
+  <Project Path="tests/LapCompare.Tests/LapCompare.Tests.csproj" />
+</Solution>
