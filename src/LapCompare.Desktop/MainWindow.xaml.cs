@@ -1,8 +1,10 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using LapCompare.Core;
 using Microsoft.Win32;
 
@@ -10,6 +12,7 @@ namespace LapCompare.Desktop;
 
 public partial class MainWindow : Window
 {
+    private const uint MonitorDefaultToNearest = 2;
     private string? baselinePath;
     private string? comparisonPath;
     private CancellationTokenSource? activeComparison;
@@ -17,6 +20,37 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+    }
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        nint handle = new WindowInteropHelper(this).Handle;
+        var monitor = MonitorFromWindow(handle, MonitorDefaultToNearest);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor == 0 || !GetMonitorInfo(monitor, ref info) ||
+            HwndSource.FromHwnd(handle)?.CompositionTarget is not { } target)
+        {
+            return;
+        }
+
+        var toDips = target.TransformFromDevice;
+        Point start = toDips.Transform(new Point(info.WorkArea.Left, info.WorkArea.Top));
+        Point end = toDips.Transform(new Point(info.WorkArea.Right, info.WorkArea.Bottom));
+        double availableWidth = Math.Floor(end.X - start.X);
+        double availableHeight = Math.Floor(end.Y - start.Y);
+        if (availableWidth <= 0 || availableHeight <= 0 ||
+            (Width <= availableWidth && Height <= availableHeight))
+        {
+            return;
+        }
+
+        MinWidth = Math.Min(MinWidth, availableWidth);
+        MinHeight = Math.Min(MinHeight, availableHeight);
+        Width = Math.Min(Width, availableWidth);
+        Height = Math.Min(Height, availableHeight);
+        Left = start.X + (availableWidth - Width) / 2;
+        Top = start.Y + (availableHeight - Height) / 2;
     }
 
     private void ChooseBaseline(object sender, RoutedEventArgs e) =>
@@ -133,5 +167,30 @@ public partial class MainWindow : Window
         {
             throw new InvalidDataException($"{role} CSV could not be opened. Check the file is accessible.", exception);
         }
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern nint MonitorFromWindow(nint window, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW", ExactSpelling = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public NativeRect MonitorArea;
+        public NativeRect WorkArea;
+        public uint Flags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeRect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
     }
 }
