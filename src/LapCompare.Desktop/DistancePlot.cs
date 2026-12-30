@@ -15,13 +15,13 @@ public sealed class DistancePlot : FrameworkElement
     private static readonly Pen ComparisonLine = MakePen(0x994000, 2, DashStyles.Dash);
     private static readonly Pen DeltaLine = MakePen(0x17604B, 2);
     private static readonly Brush LabelColor = FrozenBrush(0x46576D);
-    private IReadOnlyList<AlignedSample> samples = [];
+    private LapComparison? comparison;
 
     public bool IsDelta { get; set; }
 
-    public void SetSamples(IReadOnlyList<AlignedSample> points)
+    public void SetComparison(LapComparison? result)
     {
-        samples = points;
+        comparison = result;
         InvalidateVisual();
     }
 
@@ -35,15 +35,16 @@ public sealed class DistancePlot : FrameworkElement
             return;
         }
 
-        if (samples.Count == 0)
+        if (comparison is not { Samples.Count: > 0 } result)
         {
-            DrawLabel(dc, "No comparison loaded", new Point(ActualWidth / 2, ActualHeight / 2 - 7), 0.5);
+            string message = comparison is null ? "No comparison loaded" : "No comparable points";
+            DrawLabel(dc, message, new Point(ActualWidth / 2, ActualHeight / 2 - 7), 0.5);
             return;
         }
 
         var area = new Rect(50, 12, ActualWidth - 68, ActualHeight - 52);
-        double xMin = samples[0].DistanceMetres;
-        double xMax = samples[^1].DistanceMetres;
+        double xMin = result.StartDistanceMetres;
+        double xMax = result.EndDistanceMetres;
         bool singlePoint = xMin == xMax;
         if (singlePoint)
         {
@@ -51,7 +52,7 @@ public sealed class DistancePlot : FrameworkElement
             xMax += 0.5;
         }
 
-        var (yMin, yMax) = ValueRange();
+        var (yMin, yMax) = ValueRange(result.Samples);
         double ToX(double metre) => area.Left + (metre - xMin) / (xMax - xMin) * area.Width;
         double ToY(double value) => area.Bottom - (value - yMin) / (yMax - yMin) * area.Height;
         DrawAxes(dc, area, xMin, xMax, yMin, yMax, singlePoint);
@@ -61,18 +62,18 @@ public sealed class DistancePlot : FrameworkElement
         {
             double zeroY = ToY(0);
             dc.DrawLine(ZeroLine, new Point(area.Left, zeroY), new Point(area.Right, zeroY));
-            DrawSeries(dc, DeltaLine, s => new Point(ToX(s.DistanceMetres), ToY(s.DeltaMilliseconds)));
+            DrawSeries(dc, result.Samples, DeltaLine, s => new Point(ToX(s.DistanceMetres), ToY(s.DeltaMilliseconds)));
         }
         else
         {
-            DrawSeries(dc, BaselineLine, s => new Point(ToX(s.DistanceMetres), ToY(s.BaselineSpeedKph)));
-            DrawSeries(dc, ComparisonLine, s => new Point(ToX(s.DistanceMetres), ToY(s.ComparisonSpeedKph)));
+            DrawSeries(dc, result.Samples, BaselineLine, s => new Point(ToX(s.DistanceMetres), ToY(s.BaselineSpeedKph)));
+            DrawSeries(dc, result.Samples, ComparisonLine, s => new Point(ToX(s.DistanceMetres), ToY(s.ComparisonSpeedKph)));
         }
 
         dc.Pop();
     }
 
-    private (double Min, double Max) ValueRange()
+    private (double Min, double Max) ValueRange(IReadOnlyList<AlignedSample> samples)
     {
         double low = IsDelta ? 0 : double.PositiveInfinity;
         double high = IsDelta ? 0 : double.NegativeInfinity;
@@ -102,7 +103,7 @@ public sealed class DistancePlot : FrameworkElement
 
         if (singlePoint)
         {
-            DrawLabel(dc, $"{samples[0].DistanceMetres:N0}",
+            DrawLabel(dc, $"{xMin + 0.5:N0}",
                 new Point(area.Left + area.Width / 2, area.Bottom + 3), 0.5);
         }
         else
@@ -121,22 +122,28 @@ public sealed class DistancePlot : FrameworkElement
         DrawLabel(dc, "Distance (m)", new Point(area.Left + area.Width / 2, area.Bottom + 21), 0.5);
     }
 
-    private void DrawSeries(DrawingContext dc, Pen pen, Func<AlignedSample, Point> project)
+    private static void DrawSeries(
+        DrawingContext dc, IReadOnlyList<AlignedSample> samples, Pen pen, Func<AlignedSample, Point> project)
     {
-        Point start = project(samples[0]);
-        if (samples.Count == 1)
-        {
-            dc.DrawEllipse(pen.Brush, null, start, 3, 3);
-            return;
-        }
-
         var path = new StreamGeometry();
         using (var context = path.Open())
         {
-            context.BeginFigure(start, isFilled: false, isClosed: false);
-            for (int i = 1; i < samples.Count; i++)
+            for (int i = 0; i < samples.Count; i++)
             {
-                context.LineTo(project(samples[i]), isStroked: true, isSmoothJoin: true);
+                int distance = samples[i].DistanceMetres;
+                Point point = project(samples[i]);
+                if (i > 0 && distance - samples[i - 1].DistanceMetres == 1)
+                {
+                    context.LineTo(point, isStroked: true, isSmoothJoin: true);
+                }
+                else if (i + 1 < samples.Count && samples[i + 1].DistanceMetres - distance == 1)
+                {
+                    context.BeginFigure(point, isFilled: false, isClosed: false);
+                }
+                else
+                {
+                    dc.DrawEllipse(pen.Brush, null, point, 3, 3);
+                }
             }
         }
 

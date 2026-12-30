@@ -10,11 +10,31 @@ public readonly record struct AlignedSample(
     public double DeltaMilliseconds => ComparisonTimeMilliseconds - BaselineTimeMilliseconds;
 }
 
+public sealed class LapComparison
+{
+    internal LapComparison(int startDistanceMetres, int endDistanceMetres, IReadOnlyList<AlignedSample> samples)
+    {
+        StartDistanceMetres = startDistanceMetres;
+        EndDistanceMetres = endDistanceMetres;
+        Samples = samples;
+    }
+
+    public int StartDistanceMetres { get; }
+    public int EndDistanceMetres { get; }
+    public IReadOnlyList<AlignedSample> Samples { get; }
+    public int SkippedSampleCount => EndDistanceMetres - StartDistanceMetres + 1 - Samples.Count;
+}
+
 public static class LapComparer
 {
+    public const int MaximumInterpolationSpanMetres = 25;
     private const int MaximumGridSize = 100_000;
 
     public static IReadOnlyList<AlignedSample> Align(
+        LapTrace baseline, LapTrace comparison, CancellationToken cancellationToken = default) =>
+        Compare(baseline, comparison, cancellationToken).Samples;
+
+    public static LapComparison Compare(
         LapTrace baseline, LapTrace comparison, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(baseline);
@@ -34,26 +54,31 @@ public static class LapComparer
             throw new InvalidDataException("The shared distance range is too large for a single lap.");
         }
 
-        var aligned = new AlignedSample[(int)count];
+        var aligned = new List<AlignedSample>((int)count);
         int aIndex = 0;
         int bIndex = 0;
-        for (int i = 0; i < aligned.Length; i++)
+        for (int i = 0; i < (int)count; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             int distance = (int)start + i;
-            var (aSpeed, aTime) = Interpolate(a, distance, ref aIndex);
-            var (bSpeed, bTime) = Interpolate(b, distance, ref bIndex);
-            aligned[i] = new AlignedSample(distance, aSpeed, bSpeed, aTime, bTime);
+            var baselineSample = SampleAt(a, distance, ref aIndex, cancellationToken);
+            var comparisonSample = SampleAt(b, distance, ref bIndex, cancellationToken);
+            if (baselineSample is { } knownBaseline && comparisonSample is { } knownComparison)
+            {
+                aligned.Add(new AlignedSample(distance, knownBaseline.Speed, knownComparison.Speed,
+                    knownBaseline.Time, knownComparison.Time));
+            }
         }
 
-        return Array.AsReadOnly(aligned);
+        return new LapComparison((int)start, (int)end, aligned.AsReadOnly());
     }
 
-    private static (double Speed, double Time) Interpolate(
-        IReadOnlyList<TelemetrySample> samples, int distance, ref int index)
+    private static (double Speed, double Time)? SampleAt(
+        IReadOnlyList<TelemetrySample> samples, int distance, ref int index, CancellationToken cancellationToken)
     {
         while (samples[index + 1].DistanceMetres < distance)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             index++;
         }
 
@@ -69,7 +94,13 @@ public static class LapComparer
             return (right.SpeedKph, right.ElapsedMilliseconds);
         }
 
-        double fraction = (distance - left.DistanceMetres) / (right.DistanceMetres - left.DistanceMetres);
+        double span = right.DistanceMetres - left.DistanceMetres;
+        if (span > MaximumInterpolationSpanMetres)
+        {
+            return null;
+        }
+
+        double fraction = (distance - left.DistanceMetres) / span;
         return (
             left.SpeedKph + (right.SpeedKph - left.SpeedKph) * fraction,
             left.ElapsedMilliseconds + ((double)right.ElapsedMilliseconds - left.ElapsedMilliseconds) * fraction);

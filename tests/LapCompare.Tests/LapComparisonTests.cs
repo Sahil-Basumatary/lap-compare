@@ -12,10 +12,10 @@ public sealed class LapComparisonTests
     [Fact]
     public void SpaSamplesAlignWithoutExtrapolatingEitherTrace()
     {
-        var baseline = LapCsv.ReadFile(Path.Combine(AppContext.BaseDirectory, "samples", "spa-baseline.csv"));
-        var comparison = LapCsv.ReadFile(Path.Combine(AppContext.BaseDirectory, "samples", "spa-low-wing.csv"));
-        var result = LapComparer.Align(baseline, comparison);
+        var comparison = LapComparer.Compare(ReadSample("spa-baseline.csv"), ReadSample("spa-low-wing.csv"));
+        var result = comparison.Samples;
 
+        Assert.Equal(0, comparison.SkippedSampleCount);
         Assert.Equal(new[] { 1919, 1920, 1921, 1922, 1923 }, result.Select(s => s.DistanceMetres).ToArray());
         Assert.All(result, point => Assert.Equal(314, point.BaselineSpeedKph));
         Assert.Equal(321, result[0].ComparisonSpeedKph);
@@ -23,6 +23,59 @@ public sealed class LapComparisonTests
         Assert.Equal(322, result[2].ComparisonSpeedKph);
         Assert.Equal(-161.70, result[2].DeltaMilliseconds, precision: 2);
         Assert.Equal(-162.20, result[^1].DeltaMilliseconds, precision: 2);
+    }
+
+    [Theory]
+    [InlineData("gap-baseline.csv", "gap-comparison.csv", -20)]
+    [InlineData("gap-comparison.csv", "gap-baseline.csv", 20)]
+    public void DemoComparisonLeavesTheWideGapBlank(string baseline, string comparison, double finalDelta)
+    {
+        var result = LapComparer.Compare(ReadSample(baseline), ReadSample(comparison));
+
+        Assert.Equal(0, result.StartDistanceMetres);
+        Assert.Equal(120, result.EndDistanceMetres);
+        Assert.Equal(59, result.SkippedSampleCount);
+        Assert.Equal(Enumerable.Range(0, 31).Concat(Enumerable.Range(90, 31)),
+            result.Samples.Select(s => s.DistanceMetres));
+        Assert.Equal(finalDelta, result.Samples[^1].DeltaMilliseconds);
+    }
+
+    [Theory]
+    [InlineData(25, 26)]
+    [InlineData(26, 2)]
+    public void InterpolatesUpToTheSpanLimitButKeepsExactEndpoints(int lastDistance, int expectedCount)
+    {
+        var trace = Parse(FormattableString.Invariant($"1,0,0,180\n2,520,{lastDistance},190"));
+        var samples = LapComparer.Align(trace, trace);
+
+        Assert.Equal(expectedCount, samples.Count);
+        Assert.Equal(0, samples[0].DistanceMetres);
+        Assert.Equal(lastDistance, samples[^1].DistanceMetres);
+    }
+
+    [Fact]
+    public void KeepsTheOverlapRangeWhenOnlyItsLastPointIsComparable()
+    {
+        var trace = Parse("1,0,0.1,180\n2,1000,50,180");
+        var result = LapComparer.Compare(trace, trace);
+
+        Assert.Equal(1, result.StartDistanceMetres);
+        Assert.Equal(50, result.EndDistanceMetres);
+        Assert.Equal(49, result.SkippedSampleCount);
+        Assert.Equal(50, Assert.Single(result.Samples).DistanceMetres);
+    }
+
+    [Fact]
+    public void ReportsAnEmptyComparisonWhenTheWholeSharedRangeFallsInAGap()
+    {
+        var baseline = Parse("1,0,0.1,180\n2,1000,50.1,180");
+        var comparison = Parse("1,200,10.1,180\n2,800,40.1,180");
+        var result = LapComparer.Compare(baseline, comparison);
+
+        Assert.Equal(11, result.StartDistanceMetres);
+        Assert.Equal(40, result.EndDistanceMetres);
+        Assert.Equal(30, result.SkippedSampleCount);
+        Assert.Empty(result.Samples);
     }
 
     [Fact]
@@ -162,6 +215,9 @@ public sealed class LapComparisonTests
 
         Assert.Throws<OperationCanceledException>(() => LapComparer.Align(trace, trace, cancellation.Token));
     }
+
+    private static LapTrace ReadSample(string name) =>
+        LapCsv.ReadFile(Path.Combine(AppContext.BaseDirectory, "samples", name));
 
     private static LapTrace Parse(string rows) => ReadCsv($"{Header}\n{rows}");
 

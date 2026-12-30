@@ -42,7 +42,7 @@ public partial class MainWindow : Window
         label.Text = Path.GetFileName(path);
         label.ToolTip = label.Text;
         CompareButton.IsEnabled = baselinePath is not null && comparisonPath is not null;
-        SetPlots([]);
+        SetPlots(null);
         SetStatus(CompareButton.IsEnabled ? "Ready to compare." : "Choose the other CSV.");
     }
 
@@ -57,22 +57,19 @@ public partial class MainWindow : Window
         using var cancellation = new CancellationTokenSource();
         activeComparison = cancellation;
         InputPanel.IsEnabled = false;
-        SetPlots([]);
+        SetPlots(null);
         SetStatus("Aligning the laps by distance…");
         try
         {
-            var aligned = await Task.Run(() =>
+            var result = await Task.Run(() =>
             {
                 var a = ReadLap(baseline, "Baseline", cancellation.Token);
                 var b = ReadLap(comparison, "Comparison", cancellation.Token);
-                return LapComparer.Align(a, b, cancellation.Token);
+                return LapComparer.Compare(a, b, cancellation.Token);
             }, cancellation.Token);
             cancellation.Token.ThrowIfCancellationRequested();
-            SetPlots(aligned);
-            AlignedSample end = aligned[^1];
-            SetStatus($"{aligned.Count:N0} aligned samples · {aligned[0].DistanceMetres:N0}–{end.DistanceMetres:N0} m. "
-                + $"At {end.DistanceMetres:N0} m: {end.BaselineSpeedKph:0.0} vs {end.ComparisonSpeedKph:0.0} km/h, "
-                + $"delta {end.DeltaMilliseconds:+0.0;-0.0;0.0} ms.");
+            SetPlots(result);
+            SetStatus(DescribeComparison(result));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -94,10 +91,26 @@ public partial class MainWindow : Window
         base.OnClosed(e);
     }
 
-    private void SetPlots(IReadOnlyList<AlignedSample> samples)
+    private static string DescribeComparison(LapComparison result)
     {
-        SpeedPlot.SetSamples(samples);
-        DeltaPlot.SetSamples(samples);
+        string range = $"{result.StartDistanceMetres:N0}–{result.EndDistanceMetres:N0} m";
+        if (result.Samples.Count == 0)
+        {
+            return $"No comparable points across {range}. The recorded readings are too far apart.";
+        }
+
+        AlignedSample end = result.Samples[^1];
+        string summary = $"{result.Samples.Count:N0} aligned samples · {range}. "
+            + $"At {end.DistanceMetres:N0} m: {end.BaselineSpeedKph:0.0} vs {end.ComparisonSpeedKph:0.0} km/h, "
+            + $"delta {end.DeltaMilliseconds:+0.0;-0.0;0.0} ms.";
+        return result.SkippedSampleCount == 0 ? summary
+            : $"{summary} Blank sections skip {result.SkippedSampleCount:N0} points where readings are too far apart.";
+    }
+
+    private void SetPlots(LapComparison? result)
+    {
+        SpeedPlot.SetComparison(result);
+        DeltaPlot.SetComparison(result);
     }
 
     private void SetStatus(string message)

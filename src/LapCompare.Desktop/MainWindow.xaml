@@ -3,22 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:plots="clr-namespace:LapCompare.Desktop"
         Title="Lap Compare" Width="1000" Height="760" MinWidth="660" MinHeight="650"
-        WindowStartupLocation="CenterScreen" Background="#F4F7FA" Foreground="#16243B"
+        WindowStartupLocation="CenterScreen" Background="White" Foreground="#202A35" FontSize="13"
         UseLayoutRounding="True">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="Padding" Value="14,8" />
-            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="MinHeight" Value="30" />
         </Style>
-        <Style x:Key="Card" TargetType="Border">
-            <Setter Property="Background" Value="White" />
-            <Setter Property="BorderBrush" Value="#D9E1E9" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="16,12" />
+        <Style x:Key="PlotSection" TargetType="Border">
+            <Setter Property="BorderBrush" Value="#CAD7E2" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="Padding" Value="0,8,0,0" />
         </Style>
     </Window.Resources>
-    <Grid Margin="24">
+    <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -26,12 +24,14 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel>
-            <TextBlock Text="Lap Compare" FontSize="26" FontWeight="SemiBold" />
-            <TextBlock Margin="0,3,0,14" Text="Compare two F1 25 telemetry exports on the same distance axis."
-                       Foreground="#46576D" TextWrapping="Wrap" />
-        </StackPanel>
-        <Border Grid.Row="1" Style="{StaticResource Card}">
+        <Border Background="#DCEAF6" BorderBrush="#9DB6CB" BorderThickness="0,0,0,1" Padding="16,8">
+            <DockPanel>
+                <TextBlock Text="Lap Compare" FontSize="19" FontWeight="SemiBold" Foreground="#173653" />
+                <TextBlock Text="F1 25 telemetry · Use two CSVs from the same track and layout."
+                           Margin="12,0,0,0" Foreground="#46576D" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </DockPanel>
+        </Border>
+        <Border Grid.Row="1" Margin="16,12,16,0">
             <Grid x:Name="InputPanel">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
@@ -52,10 +52,10 @@
                         IsDefault="True" VerticalAlignment="Top" Click="CompareLaps" />
             </Grid>
         </Border>
-        <TextBlock x:Name="StatusText" Grid.Row="2" Margin="0,9,0,0" TextWrapping="Wrap"
-                   AutomationProperties.LiveSetting="Polite" Foreground="#46576D"
+        <TextBlock x:Name="StatusText" Grid.Row="2" Margin="16,10,16,10" TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite"
                    Text="Choose one baseline and one comparison CSV." />
-        <Border Grid.Row="3" Margin="0,12,0,0" Style="{StaticResource Card}">
+        <Border Grid.Row="3" Margin="16,0,16,0" Style="{StaticResource PlotSection}">
             <DockPanel>
                 <Grid DockPanel.Dock="Top">
                     <TextBlock Text="Speed (km/h)" FontWeight="SemiBold" />
@@ -67,7 +67,7 @@
                 <plots:DistancePlot x:Name="SpeedPlot" AutomationProperties.Name="Baseline and comparison speed by distance" />
             </DockPanel>
         </Border>
-        <Border Grid.Row="4" Margin="0,12,0,0" Style="{StaticResource Card}">
+        <Border Grid.Row="4" Margin="16,6,16,12" Style="{StaticResource PlotSection}">
             <DockPanel>
                 <Grid DockPanel.Dock="Top">
                     <TextBlock Text="Time delta (ms)" FontWeight="SemiBold" />
